@@ -10,7 +10,8 @@ import {
   Row,
   Col,
   AutoComplete,
-  Radio
+  Radio,
+  Typography
 } from 'antd';
 import type { FC, Dispatch, SetStateAction } from 'react';
 import type { FormInstance } from 'antd/es/form';
@@ -28,6 +29,7 @@ interface InboundModalProps {
   readonly products: Product[];
   readonly manualPrice: boolean;
   readonly setManualPrice: Dispatch<SetStateAction<boolean>>;
+  readonly priceNotFound: boolean;
   readonly onSave: (values: InboundFormValues) => Promise<void> | void;
   readonly onSupplierCodeChange: (value: string) => void;
   readonly onSupplierShortNameChange: (value: string) => void;
@@ -53,6 +55,7 @@ const InboundModal: FC<InboundModalProps> = ({
   products,
   manualPrice,
   setManualPrice,
+  priceNotFound,
   onSave,
   onSupplierCodeChange,
   onSupplierShortNameChange,
@@ -222,6 +225,13 @@ const InboundModal: FC<InboundModalProps> = ({
               label={t('inbound.unitPrice')}
               name="unit_price"
               rules={[{ required: true, message: t('inbound.inputUnitPrice') }, { type: 'number' }]}
+              extra={
+                !manualPrice && priceNotFound ? (
+                  <Typography.Text type="warning">
+                    {t('inbound.autoPriceNotFound')}
+                  </Typography.Text>
+                ) : undefined
+              }
             >
               <InputNumber
                 style={{ width: '100%' }}

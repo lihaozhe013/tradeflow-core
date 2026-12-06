@@ -1,6 +1,6 @@
 import ExportButton from '@/components/ExportButton';
 import { useSearchParams } from 'react-router-dom';
-import { useState, useEffect, useCallback, useMemo, type FC, type Key } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type FC, type Key } from 'react';
 import { Button, Form, message } from 'antd';
 import type { TableProps } from 'antd/es/table';
 import type { SorterResult } from 'antd/es/table/interface';
@@ -9,6 +9,7 @@ import { ArrowUpOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useSimpleApi, useSimpleApiData } from '@/hooks/useSimpleApi';
 import { usePermissions } from '@/auth/usePermissions';
+import { lookupProductPrice } from '@/api/productPrices';
 import PageListBar from '@/components/page/PageListBar';
 import PageHeader from '@/components/page/PageHeader';
 import OutboundFilter from '@/pages/Outbound/components/OutboundFilter';
@@ -67,6 +68,10 @@ const Outbound: FC = () => {
   const [sorter, setSorter] = useState<SorterState>({});
   const [manualPrice, setManualPrice] = useState(false);
   const [batchManualPrice, setBatchManualPrice] = useState(false);
+  const [priceNotFound, setPriceNotFound] = useState(false);
+  const [batchPriceNotFound, setBatchPriceNotFound] = useState(false);
+  const priceLookupRequestId = useRef(0);
+  const batchPriceLookupRequestId = useRef(0);
   const [pagination, setPagination] = useState<PaginationState>(DEFAULT_PAGINATION);
 
   const { get, post, put, delete: deleteRequest } = useSimpleApi();
@@ -183,6 +188,8 @@ const Outbound: FC = () => {
     if (!canWrite) return;
     setEditingRecord(null);
     setManualPrice(false);
+    priceLookupRequestId.current += 1;
+    setPriceNotFound(false);
     form.resetFields();
     form.setFieldsValue({
       outbound_date: dayjs(),
@@ -216,6 +223,8 @@ const Outbound: FC = () => {
     });
 
     setManualPrice(Boolean(form.getFieldValue('manual_price')));
+    priceLookupRequestId.current += 1;
+    setPriceNotFound(false);
     setModalVisible(true);
   };
 
@@ -340,22 +349,49 @@ const Outbound: FC = () => {
     const productModelValue = form.getFieldValue('product_model') as string | undefined;
     const outboundDateValue = form.getFieldValue('outbound_date') as Dayjs | undefined;
 
-    if (customerShortNameValue && productModelValue && outboundDateValue) {
-      try {
-        const data = await get<{ unit_price: number }>(
-          `/product-prices/auto?partner_short_name=${encodeURIComponent(
-            customerShortNameValue
-          )}&product_model=${encodeURIComponent(
-            productModelValue
-          )}&date=${outboundDateValue.format('YYYY-MM-DD')}`
-        );
-        form.setFieldsValue({ unit_price: data.unit_price });
-        handlePriceOrQuantityChange();
-      } catch (error) {
-        console.error('获取价格失败:', error);
-        form.setFieldsValue({ unit_price: 0 });
-        message.warning(t('outbound.autoPriceFailed') ?? '自动获取价格失败');
+    if (!customerShortNameValue || !productModelValue || !outboundDateValue) {
+      setPriceNotFound(false);
+      return;
+    }
+
+    const customer = partners.find((item) => item.short_name === customerShortNameValue);
+    const product = products.find((item) => item.product_model === productModelValue);
+    if (!customer || !product) {
+      setPriceNotFound(false);
+      return;
+    }
+
+    const requestId = ++priceLookupRequestId.current;
+    setPriceNotFound(false);
+
+    try {
+      const unitPrice = await lookupProductPrice({
+        partnerShortName: customerShortNameValue,
+        productModel: productModelValue,
+        date: outboundDateValue.format('YYYY-MM-DD')
+      });
+
+      if (requestId !== priceLookupRequestId.current) {
+        return;
       }
+
+      if (unitPrice === null) {
+        form.setFieldsValue({ unit_price: undefined, total_price: undefined });
+        setPriceNotFound(true);
+        return;
+      }
+
+      form.setFieldsValue({ unit_price: unitPrice });
+      handlePriceOrQuantityChange();
+    } catch (error) {
+      if (requestId !== priceLookupRequestId.current) {
+        return;
+      }
+
+      console.error('Failed to look up product price:', error);
+      form.setFieldsValue({ unit_price: undefined, total_price: undefined });
+      setPriceNotFound(false);
+      message.error(t('outbound.autoPriceFailed'));
     }
   };
 
@@ -372,6 +408,8 @@ const Outbound: FC = () => {
       return;
     }
     setBatchManualPrice(false);
+    batchPriceLookupRequestId.current += 1;
+    setBatchPriceNotFound(false);
     batchForm.resetFields();
     batchForm.setFieldsValue({
       manual_price: false
@@ -488,21 +526,49 @@ const Outbound: FC = () => {
     const productModelValue = batchForm.getFieldValue('product_model') as string | undefined;
     const outboundDateValue = batchForm.getFieldValue('outbound_date') as Dayjs | undefined;
 
-    if (customerShortNameValue && productModelValue && outboundDateValue) {
-      try {
-        const data = await get<{ unit_price: number }>(
-          `/product-prices/auto?partner_short_name=${encodeURIComponent(
-            customerShortNameValue
-          )}&product_model=${encodeURIComponent(
-            productModelValue
-          )}&date=${outboundDateValue.format('YYYY-MM-DD')}`
-        );
-        batchForm.setFieldsValue({ unit_price: data.unit_price });
-        handleBatchPriceOrQuantityChange();
-      } catch (error) {
-        console.error('获取价格失败:', error);
-        batchForm.setFieldsValue({ unit_price: 0 });
+    if (!customerShortNameValue || !productModelValue || !outboundDateValue) {
+      setBatchPriceNotFound(false);
+      return;
+    }
+
+    const customer = partners.find((item) => item.short_name === customerShortNameValue);
+    const product = products.find((item) => item.product_model === productModelValue);
+    if (!customer || !product) {
+      setBatchPriceNotFound(false);
+      return;
+    }
+
+    const requestId = ++batchPriceLookupRequestId.current;
+    setBatchPriceNotFound(false);
+
+    try {
+      const unitPrice = await lookupProductPrice({
+        partnerShortName: customerShortNameValue,
+        productModel: productModelValue,
+        date: outboundDateValue.format('YYYY-MM-DD')
+      });
+
+      if (requestId !== batchPriceLookupRequestId.current) {
+        return;
       }
+
+      if (unitPrice === null) {
+        batchForm.setFieldsValue({ unit_price: undefined });
+        setBatchPriceNotFound(true);
+        return;
+      }
+
+      batchForm.setFieldsValue({ unit_price: unitPrice });
+      handleBatchPriceOrQuantityChange();
+    } catch (error) {
+      if (requestId !== batchPriceLookupRequestId.current) {
+        return;
+      }
+
+      console.error('Failed to look up product price:', error);
+      batchForm.setFieldsValue({ unit_price: undefined });
+      setBatchPriceNotFound(false);
+      message.error(t('outbound.autoPriceFailed'));
     }
   };
 
@@ -642,6 +708,7 @@ const Outbound: FC = () => {
           products={products}
           manualPrice={manualPrice}
           setManualPrice={setManualPrice}
+          priceNotFound={priceNotFound}
           onSave={handleSave}
           onCustomerCodeChange={handleCustomerCodeChange}
           onCustomerShortNameChange={handleCustomerShortNameChange}
@@ -662,6 +729,7 @@ const Outbound: FC = () => {
           products={products}
           manualPrice={batchManualPrice}
           setManualPrice={setBatchManualPrice}
+          priceNotFound={batchPriceNotFound}
           onSave={handleBatchSave}
           onCustomerCodeChange={handleBatchCustomerCodeChange}
           onCustomerShortNameChange={handleBatchCustomerShortNameChange}

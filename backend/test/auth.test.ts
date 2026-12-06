@@ -143,4 +143,11 @@ describe('Authorization middleware', () => {
       .set('Authorization', 'Bearer not.a.valid.token');
     expect(res.status).toBe(401);
   });
+
+  it('does not allow reader write bypass via query string containing /api/export', async () => {
+    const agent = await authAgent('reader');
+    const res = await agent.post('/api/inbound?redirect=/api/export').send({});
+    expect(res.status).toBe(403);
+    expect(res.body.error_code).toBe('READ_ONLY_ACCESS_DENIED');
+  });
 });
