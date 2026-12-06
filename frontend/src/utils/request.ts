@@ -88,8 +88,9 @@ const createRequest = (baseURL = ''): RequestInstance => {
           errorData = {};
         }
 
+        const errorBody = errorData as { message?: string; error?: string };
         const errorMessage =
-          (errorData as { message?: string }).message ?? `HTTP Error: ${response.status}`;
+          errorBody.message ?? errorBody.error ?? `HTTP Error: ${response.status}`;
 
         throw new RequestError(errorMessage, response.status, response.statusText, errorData);
       }

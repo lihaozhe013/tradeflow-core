@@ -25,6 +25,7 @@ import PageHeader from '@/components/page/PageHeader';
 import PageListBar from '@/components/page/PageListBar';
 import { usePermissions } from '@/auth/usePermissions';
 import { apiRequest } from '@/utils/request';
+import { lookupProductPrice } from '@/api/productPrices';
 
 type Direction = 'inbound' | 'outbound';
 type Status = 'pending' | 'approved' | 'rejected';
@@ -248,18 +249,22 @@ export default function TransactionDrafts(): React.ReactElement {
     }
     setPriceLookupLoading(true);
     try {
-      const query = new URLSearchParams({
-        partner_short_name: partner.short_name,
-        product_model: product.product_model,
+      const unitPrice = await lookupProductPrice({
+        partnerShortName: partner.short_name,
+        productModel: product.product_model,
         date: values.transaction_date.format('YYYY-MM-DD')
       });
-      const response = await apiRequest.get<{ unit_price: number }>(
-        `/product-prices/auto?${query}`
-      );
-      form.setFieldValue('unit_price', response.unit_price);
+
+      if (unitPrice === null) {
+        message.warning(t('transactionDrafts.lookupPriceFailed'));
+        return;
+      }
+
+      form.setFieldValue('unit_price', unitPrice);
       message.success(t('transactionDrafts.lookupPriceSuccess'));
-    } catch {
-      message.error(t('transactionDrafts.lookupPriceFailed'));
+    } catch (error) {
+      console.error('Failed to look up product price:', error);
+      message.error(t('transactionDrafts.lookupPriceError'));
     } finally {
       setPriceLookupLoading(false);
     }

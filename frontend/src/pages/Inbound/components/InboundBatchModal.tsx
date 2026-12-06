@@ -1,4 +1,15 @@
-import { Modal, Form, Row, Col, Input, InputNumber, DatePicker, Button, Radio } from 'antd';
+import {
+  Modal,
+  Form,
+  Row,
+  Col,
+  Input,
+  InputNumber,
+  DatePicker,
+  Button,
+  Radio,
+  Typography
+} from 'antd';
 import type { FormInstance, RadioChangeEvent } from 'antd';
 import type { DefaultOptionType } from 'antd/es/select';
 import type { Dayjs } from 'dayjs';
@@ -16,6 +27,7 @@ interface InboundBatchModalProps {
   readonly products: Product[];
   readonly manualPrice: boolean;
   readonly setManualPrice: Dispatch<SetStateAction<boolean>>;
+  readonly priceNotFound: boolean;
   readonly onSave: (values: InboundFormValues) => Promise<void> | void;
   readonly onSupplierCodeChange: (value: string) => void;
   readonly onSupplierShortNameChange: (value: string) => void;
@@ -41,6 +53,7 @@ const InboundBatchModal: FC<InboundBatchModalProps> = ({
   products,
   manualPrice,
   setManualPrice,
+  priceNotFound,
   onSave,
   onSupplierCodeChange,
   onSupplierShortNameChange,
@@ -203,6 +216,13 @@ const InboundBatchModal: FC<InboundBatchModalProps> = ({
                   message: t('inbound.priceGreaterThanZero')
                 }
               ]}
+              extra={
+                !manualPrice && priceNotFound ? (
+                  <Typography.Text type="warning">
+                    {t('inbound.autoPriceNotFound')}
+                  </Typography.Text>
+                ) : undefined
+              }
             >
               <InputNumber
                 style={{ width: '100%' }}

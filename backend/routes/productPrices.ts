@@ -166,7 +166,7 @@ app.get('/auto', async (c) => {
   });
 
   if (!row) {
-    return c.json({ error: 'No valid price found' }, 404);
+    return c.json({ unit_price: null });
   }
 
   return c.json({ unit_price: row.unit_price });

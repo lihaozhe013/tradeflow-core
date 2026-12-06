@@ -152,6 +152,18 @@ describe('GET /api/product-prices/auto', () => {
     expect(res.body.unit_price).toBe(10);
   });
 
+  it('returns a null unit price when no effective price exists', async () => {
+    const agent = await authAgent('reader');
+    const res = await agent.get('/api/product-prices/auto').query({
+      partner_short_name: `MissingPartner${uniqueSuffix().slice(-6)}`,
+      product_model: `MOD-MISSING-${uniqueSuffix().slice(-6)}`,
+      date: '2026-12-06'
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.unit_price).toBeNull();
+  });
+
   it('returns 400 when required params are missing', async () => {
     const agent = await authAgent('reader');
     const res = await agent.get('/api/product-prices/auto').query({ partner_short_name: 'X' });
