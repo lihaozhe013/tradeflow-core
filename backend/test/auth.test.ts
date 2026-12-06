@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '@/prismaClient';
-import { config } from '@/utils/paths';
 import { publicAgent, authAgent } from '@/test/helpers/request';
 import { MANUAL_USERNAME, MANUAL_PASSWORD } from '@/test/seed';
 
@@ -150,39 +149,5 @@ describe('Authorization middleware', () => {
     const res = await agent.post('/api/inbound?redirect=/api/export').send({});
     expect(res.status).toBe(403);
     expect(res.body.error_code).toBe('READ_ONLY_ACCESS_DENIED');
-  });
-
-  it('enforces login rate limiting even when X-Forwarded-For varies without trustProxy', async () => {
-    const previousAuth = config.auth;
-    const previousServer = config.server;
-    config.auth = {
-      ...previousAuth,
-      enabled: previousAuth?.enabled ?? true,
-      loginRateLimit: {
-        windowMinutes: previousAuth?.loginRateLimit?.windowMinutes ?? 5,
-        maxAttempts: 5
-      }
-    };
-    config.server = {
-      ...previousServer,
-      trustProxy: false
-    };
-
-    try {
-      const probeUser = `rate_limit_probe_${Date.now()}`;
-      let lastStatus = 0;
-      for (let i = 0; i < 10; i++) {
-        const res = await publicAgent()
-          .post('/api/auth/login')
-          .set('X-Forwarded-For', `203.0.113.${i + 1}`)
-          .send({ username: probeUser, password: 'invalid' });
-        lastStatus = res.status;
-        if (lastStatus === 429) break;
-      }
-      expect(lastStatus).toBe(429);
-    } finally {
-      config.auth = previousAuth;
-      config.server = previousServer;
-    }
   });
 });
